@@ -1,7 +1,7 @@
 // Integration tests: real app + real Postgres (documind_test). Needs `npm run db:up`.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type pg from 'pg';
 import { buildApp } from '../app.ts';
@@ -106,6 +106,21 @@ describe('documents', () => {
     assert.equal(res.statusCode, 204);
     assert.equal(existsSync(join(config.UPLOAD_DIR, rows[0].storage_key)), false);
     assert.equal((await pool.query('SELECT 1 FROM documents WHERE id = $1', [doc.id])).rowCount, 0);
+  });
+
+  test('a file lost from disk (ephemeral host restart) is restored from the database copy', async () => {
+    const cookies = await signUp(app);
+    const bytes = fakePdf();
+    const doc = (await upload(cookies, 'restart.pdf', bytes)).json().document;
+    const { rows } = await pool.query('SELECT storage_key FROM documents WHERE id = $1', [doc.id]);
+    const path = join(config.UPLOAD_DIR, rows[0].storage_key);
+
+    rmSync(path); // what a container restart without a persistent disk does
+
+    const file = await app.inject({ method: 'GET', url: `/documents/${doc.id}/file`, cookies });
+    assert.equal(file.statusCode, 200);
+    assert.deepEqual(file.rawPayload, bytes);
+    assert.equal(existsSync(path), true);
   });
 
   test('document routes require login, and a malformed id is a 400 not a 500', async () => {

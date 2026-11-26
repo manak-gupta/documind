@@ -48,3 +48,22 @@ RUN npm run build --workspace @documind/web
 FROM caddy:2-alpine AS web
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
 COPY --from=web-build /app/apps/web/dist /srv
+
+# ---------- Single container for free hosting (Render) ----------
+# Caddy + the all-in-one Node process in one image: one URL, same origin, no CORS.
+# docker build --target render .   (used by render.yaml; see docs/DEPLOY-FREE.md)
+FROM ${NODE_IMAGE} AS render
+ENV NODE_ENV=production \
+    UPLOAD_DIR=/tmp/uploads
+COPY --from=caddy:2-alpine /usr/bin/caddy /usr/bin/caddy
+WORKDIR /app
+COPY --from=api-deps /app/node_modules ./node_modules
+COPY apps/api/package.json apps/api/
+COPY apps/api/src apps/api/src
+COPY apps/api/migrations apps/api/migrations
+COPY --from=web-build /app/apps/web/dist /srv
+COPY deploy/Caddyfile.render /etc/caddy/Caddyfile
+COPY --chmod=755 deploy/render-start.sh /usr/local/bin/render-start
+USER node
+EXPOSE 10000
+CMD ["render-start"]

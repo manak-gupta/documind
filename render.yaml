@@ -1,0 +1,27 @@
+# Render Blueprint: free single-container deploy. Database: Neon (free Postgres with pgvector).
+# Dashboard -> New -> Blueprint -> pick this repo. See docs/DEPLOY-FREE.md.
+services:
+  - type: web
+    name: documind
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL       # Neon "direct" connection string (not -pooler: the app uses LISTEN/NOTIFY)
+        sync: false
+      - key: GEMINI_API_KEY     # https://aistudio.google.com -> Get API key
+        sync: false
+      - key: WEB_ORIGIN         # this service's own URL, e.g. https://documind.onrender.com
+        sync: false
+      - key: MAX_UPLOAD_MB      # keeps the free database small (PDF copies live in Postgres)
+        value: "10"
+      - key: MAX_DOCS_PER_USER
+        value: "5"
+      - key: DAILY_TOKEN_BUDGET
+        value: "100000"

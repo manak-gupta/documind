@@ -5,7 +5,7 @@ import type { Config } from '../config.ts';
 import type { Db } from '../db/pool.ts';
 import { requireAuth } from '../auth/routes.ts';
 import { HttpError } from '../http/errors.ts';
-import { deleteFile, filePath, saveUpload } from '../storage/files.ts';
+import { backupToDb, deleteFile, ensureLocalFile, saveUpload } from '../storage/files.ts';
 import { openSse } from '../http/sse.ts';
 import type { DocumentEvents } from './events.ts';
 
@@ -78,6 +78,7 @@ export async function documentRoutes(
       return reply.code(200).send({ document: existing.rows[0], duplicate: true });
     }
 
+    await backupToDb(db, config.UPLOAD_DIR, rows[0].id, saved.storageKey);
     const created = await db.query(`SELECT ${DOC_COLUMNS} FROM documents WHERE id = $1`, [rows[0].id]);
     // 202 Accepted: stored, but processing happens in the background.
     return reply.code(202).send({ document: created.rows[0], duplicate: false });
@@ -111,7 +112,7 @@ export async function documentRoutes(
       .type('application/pdf')
       .header('Content-Disposition', `inline; filename="${encodeURIComponent(doc.filename)}"`)
       .header('Cache-Control', 'private, max-age=3600')
-      .send(createReadStream(filePath(config.UPLOAD_DIR, doc.storage_key)));
+      .send(createReadStream(await ensureLocalFile(db, config.UPLOAD_DIR, doc.storage_key)));
   });
 
   app.delete('/documents/:id', async (req, reply) => {

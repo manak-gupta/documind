@@ -101,3 +101,11 @@ jobs:
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Build single-container image (Render)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: render
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

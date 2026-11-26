@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { mkdir, rename, rm } from 'node:fs/promises';
+import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import type { Db } from '../db/pool.ts';
 
 export interface SavedFile {
   storageKey: string;   // file name inside UPLOAD_DIR (random, never the user's file name)
@@ -52,4 +53,32 @@ export const filePath = (uploadDir: string, storageKey: string) => join(uploadDi
 
 export async function deleteFile(uploadDir: string, storageKey: string): Promise<void> {
   await rm(join(uploadDir, storageKey), { force: true });
+}
+
+// Copies a stored upload into its document row, so it survives a wiped disk (see migration 005).
+export async function backupToDb(db: Db, uploadDir: string, documentId: string, storageKey: string): Promise<void> {
+  const bytes = await readFile(filePath(uploadDir, storageKey));
+  await db.query('UPDATE documents SET file_bytes = $1 WHERE id = $2', [bytes, documentId]);
+}
+
+// Returns the upload's path on disk, first restoring it from the database if the disk lost it
+// (a container restart on a host without persistent storage).
+export async function ensureLocalFile(db: Db, uploadDir: string, storageKey: string): Promise<string> {
+  const path = filePath(uploadDir, storageKey);
+  try {
+    await access(path);
+    return path;
+  } catch {
+    // not on disk: fall through to the database copy
+  }
+  const { rows } = await db.query<{ file_bytes: Buffer | null }>(
+    'SELECT file_bytes FROM documents WHERE storage_key = $1', [storageKey]);
+  const bytes = rows[0]?.file_bytes;
+  if (bytes) {
+    await mkdir(uploadDir, { recursive: true });
+    const tmpPath = `${path}.restore-${randomUUID()}`;
+    await writeFile(tmpPath, bytes);
+    await rename(tmpPath, path); // atomic: concurrent readers never see a half-written file
+  }
+  return path; // if there was no copy either, the caller fails exactly as before
 }

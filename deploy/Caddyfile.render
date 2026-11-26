@@ -1,0 +1,40 @@
+# Single-container deploy (Render free tier, see render.yaml and docs/DEPLOY-FREE.md).
+# Same job as deploy/Caddyfile, but the API runs in this container on localhost:4000,
+# and the platform terminates HTTPS, so Caddy only speaks plain HTTP on $PORT.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:{$CADDY_PORT:10000} {
+	handle_path /api/* {
+		request_body {
+			max_size 26MB
+		}
+		reverse_proxy 127.0.0.1:4000 {
+			# Send SSE bytes immediately; buffering would make answers appear all at once.
+			flush_interval -1
+		}
+	}
+
+	handle {
+		encode zstd gzip
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@notAssets not path /assets/*
+		header @notAssets Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+}

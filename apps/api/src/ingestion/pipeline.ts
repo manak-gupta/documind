@@ -3,7 +3,7 @@ import type pg from 'pg';
 import type { Db } from '../db/pool.ts';
 import { PermanentJobError } from '../jobs/queue.ts';
 import { type Embedder, toPgVector } from '../llm/embedder.ts';
-import { filePath } from '../storage/files.ts';
+import { ensureLocalFile } from '../storage/files.ts';
 import { type ChunkOptions, chunkPages, embeddingText } from './chunk.ts';
 import { parsePdf } from './parse.ts';
 
@@ -34,7 +34,7 @@ export async function ingestDocument(
   try {
     await setStatus(pool, documentId, { status: 'processing', stage: 'parsing', progress: 5 });
 
-    const bytes = await readFile(filePath(uploadDir, doc.storage_key));
+    const bytes = await readFile(await ensureLocalFile(pool, uploadDir, doc.storage_key));
     const parsed = await parsePdf(new Uint8Array(bytes)).catch((err: Error) => {
       throw new PermanentJobError(`Could not read this PDF (${err.message})`);
     });
