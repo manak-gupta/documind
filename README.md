@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/manak-gupta/documind/actions/workflows/ci.yml/badge.svg)](https://github.com/manak-gupta/documind/actions/workflows/ci.yml)
 
+**Live demo: [documind-6d00.onrender.com](https://documind-6d00.onrender.com)**. It runs on free hosting, so the first load can take about 40 seconds while the server wakes up.
+
 **Ask questions across your PDFs. Every claim is cited to the document, page and exact passage, and
 checked against the source before you see it.** Click a citation and the PDF opens at that page
 with the passage highlighted.
